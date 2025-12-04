@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>One-Page AI Assistant</title>
+<style>
+  :root{
+    --bg:#0f1724; --card:#0b1220; --accent:#7c3aed; --muted:#94a3b8; --glass: rgba(255,255,255,0.03);
+    --radius:12px; --maxw:920px;
+  }
+  *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+  body{margin:0;background:linear-gradient(180deg,#07102a 0%, #071520 60%);color:#e6eef6;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;}
+  .app{width:100%;max-width:var(--maxw);background:linear-gradient(180deg,var(--card),#081020);border-radius:16px;padding:18px;box-shadow:0 10px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03);}
+  header{display:flex;gap:16px;align-items:center;margin-bottom:12px;}
+  .logo{width:52px;height:52px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#3b82f6);display:flex;align-items:center;justify-content:center;font-weight:700;color:white;font-size:20px;box-shadow:0 6px 20px rgba(124,58,237,0.22);}
+  h1{margin:0;font-size:18px;}
+  p.lead{margin:0;color:var(--muted);font-size:13px;}
+  .top-row{display:flex;gap:12px;margin-bottom:12px;align-items:center;}
+  .persona{flex:1;display:flex;gap:8px;align-items:center;}
+  textarea#system{width:100%;min-height:48px;resize:vertical;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);background:var(--glass);color:inherit;}
+  .controls{display:flex;gap:8px;align-items:center;}
+  button{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:10px;color:inherit;cursor:pointer;}
+  button.primary{background:linear-gradient(90deg,var(--accent),#2563eb);border:none;color:white;box-shadow:0 6px 18px rgba(37,99,235,0.12);}
+  main{display:flex;gap:12px;}
+  .chat{flex:1;background:linear-gradient(180deg,rgba(255,255,255,0.01),transparent);border-radius:12px;padding:12px;max-height:62vh;overflow:auto;border:1px solid rgba(255,255,255,0.02);}
+  .side{width:280px;min-width:220px;display:flex;flex-direction:column;gap:12px;}
+  .message{margin:8px 0;display:flex;gap:10px;align-items:flex-start;}
+  .msg.user{justify-content:flex-end;flex-direction:row-reverse;}
+  .bubble{max-width:72%;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.03);font-size:14px;line-height:1.4;color:inherit;border:1px solid rgba(255,255,255,0.02);}
+  .msg.user .bubble{background:linear-gradient(90deg,#0ea5a4,#7c3aed);color:white;border:none;}
+  .meta{font-size:11px;color:var(--muted);margin-top:6px;}
+  footer{display:flex;gap:8px;margin-top:12px;align-items:flex-end;}
+  input#prompt{flex:1;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:inherit;}
+  .small{font-size:12px;color:var(--muted);}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.02);}
+  .row{display:flex;gap:8px;align-items:center;}
+  .toggle{display:flex;gap:8px;align-items:center;}
+  select,input[type=text]{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:inherit;}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;}
+  .hint{font-size:12px;color:var(--muted);margin-top:6px;}
+  @media (max-width:900px){.side{display:none}.app{padding:12px}}
+</style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="One page AI assistant">
+    <header>
+      <div class="logo">AI</div>
+      <div>
+        <h1>One-Page AI Assistant</h1>
+        <p class="lead">Local fallback + optional secure server proxy for real AI.</p>
+      </div>
+    </header>
+
+    <div class="top-row">
+      <div class="persona" style="flex:1">
+        <div style="flex:1">
+          <label class="small">Assistant persona (system prompt)</label>
+          <textarea id="system" placeholder="You are a helpful assistant. Example: 'You are a concise clinical physiotherapist assistant.'">You are a friendly, concise AI assistant. Keep answers practical and include examples when useful.</textarea>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div style="min-width:200px">
+          <label class="small">Mode</label><br>
+          <select id="mode">
+            <option value="local">Local (offline mini-assistant)</option>
+            <option value="proxy">Server proxy -> OpenAI (recommended)</option>
+            <option value="direct">Direct OpenAI (NOT recommended: exposes API key & may CORS)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <main>
+      <div class="chat card" id="chat" role="log" aria-live="polite"></div>
+
+      <aside class="side">
+        <div class="card">
+          <div class="row">
+            <label class="small">Server proxy URL</label>
+          </div>
+          <input id="proxyUrl" type="text" placeholder="https://your-server.example/api/ai" />
+          <div class="hint">If using <strong>Server proxy</strong>, enter the endpoint that this page will POST to. See Node proxy snippet below.</div>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            <label class="small">Direct OpenAI model</label>
+            <select id="model">
+              <option>gpt-4o</option>
+              <option selected>gpt-4</option>
+              <option>gpt-3.5-turbo</option>
+            </select>
+          </div>
+          <div style="margin-top:8px">
+            <label class="small">OpenAI API Key (direct mode only)</label>
+            <input id="apiKey" type="text" placeholder="sk-..." />
+            <div class="hint">Don't paste your key here for production; use server proxy instead.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <div class="small">Quick actions</div>
+            </div>
+            <div class="actions">
+              <button id="exportBtn">Export</button>
+              <button id="clearBtn">Clear</button>
+            </div>
+          </div>
+          <div style="margin-top:8px" class="hint">You can export the conversation to a text file, or clear the chat to start fresh.</div>
+        </div>
+
+        <div class="card">
+          <div class="small">Tips</div>
+          <ul style="margin:8px 0 0 18px;color:var(--muted);font-size:13px">
+            <li>Use the system prompt to set tone/role.</li>
+            <li>For secure usage: deploy the supplied Node proxy (below) and set Mode → Server proxy.</li>
+            <li>The offline mini-assistant can be useful for demos and privacy.</li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      <input id="prompt" type="text" placeholder="Ask anything... (Shift+Enter = new line)" />
+      <button id="speakToggle" title="Toggle voice">🔊</button>
+      <button id="sendBtn" class="primary">Send</button>
+    </footer>
+
+    <div style="margin-top:12px;color:var(--muted);font-size:12px">
+      <strong>Node proxy example (recommended):</strong>
+      <pre style="white-space:pre-wrap;background:#041022;padding:8px;border-radius:8px;margin-top:6px;border:1px solid rgba(255,255,255,0.03);font-size:12px;color:#cfe6ff">
+// Install: npm i express node-fetch
+const express = require('express');
+const fetch = (...args) => import('node-fetch').then(m => m.default(...args));
+const app = express();
+app.use(express.json());
+const OPENAI_KEY = process.env.OPENAI_KEY; // set this in environment
+
+app.post('/api/ai', async (req, res) => {
+  try {
+    const body = {
+      model: req.body.model || 'gpt-4',
+      messages: req.body.messages
+    };
+    const r = await fetch('https://api.openai.com/v1/chat/completions', {
+      method:'POST',
+      headers:{ 'Authorization':`Bearer ${OPENAI_KEY}`, 'Content-Type':'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = await r.json();
+    res.json(data);
+  } catch (e) { res.status(500).json({error: String(e)}); }
+});
+
+app.listen(3000, ()=>console.log('Proxy listening on :3000'));
+      </pre>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // UI refs
+  const chatEl = document.getElementById('chat');
+  const promptInput = document.getElementById('prompt');
+  const sendBtn = document.getElementById('sendBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const exportBtn = document.getElementById('exportBtn');
+  const modeSelect = document.getElementById('mode');
+  const systemEl = document.getElementById('system');
+  const proxyUrlEl = document.getElementById('proxyUrl');
+  const apiKeyEl = document.getElementById('apiKey');
+  const modelSelect = document.getElementById('model');
+  const speakToggle = document.getElementById('speakToggle');
+
+  // Conversation state (kept in-memory)
+  let convo = []; // each item {role:'user'|'assistant'|'system', content, ts}
+  let voiceEnabled = false;
+
+  function appendMessage(role, text, ts = new Date().toISOString()) {
+    convo.push({role, content:text, ts});
+    const div = document.createElement('div');
+    div.className = 'message ' + (role === 'user' ? 'user' : 'assistant');
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.innerHTML = sanitize(text).replace(/\n/g,'<br>');
+    div.appendChild(bubble);
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = `${role} • ${new Date(ts).toLocaleString()}`;
+    div.appendChild(meta);
+    chatEl.appendChild(div);
+    chatEl.scrollTop = chatEl.scrollHeight;
+    if(voiceEnabled && role==='assistant') speakText(text);
+  }
+
+  function sanitize(s){ return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+  function speakText(text){
+    if(!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    window.speechSynthesis.speak(u);
+  }
+
+  async function handleSend(){
+    const text = promptInput.value.trim();
+    if(!text) return;
+    promptInput.value = '';
+    appendMessage('user', text);
+    const sysPrompt = systemEl.value || '';
+    // add system message at start when building messages for model
+    const messagesForModel = [{role:'system', content:sysPrompt}, ...convo.filter(c=>c.role!=='system').map(c => ({role:c.role, content:c.content}))];
+
+    if(modeSelect.value === 'local'){
+      // Simple local fallback assistant (rule-based + templates)
+      const reply = localAssistantReply(text, sysPrompt);
+      await new Promise(r=>setTimeout(r, 350 + Math.random()*700)); // small simulated delay
+      appendMessage('assistant', reply);
+      return;
+    }
+
+    // For remote modes: build request body
+    const payload = {
+      model: modelSelect.value || 'gpt-4',
+      messages: messagesForModel
+    };
+
+    try {
+      if(modeSelect.value === 'proxy'){
+        const proxy = proxyUrlEl.value.trim();
+        if(!proxy) {
+          appendMessage('assistant', 'Error: Proxy URL not set. Enter your server proxy URL in the side panel.');
+          return;
+        }
+        appendMessage('assistant', 'Thinking...'); // temporary message
+        // remove the temporary 'Thinking...' before replacing
+        await fetchProxy(proxy, payload);
+      } else if(modeSelect.value === 'direct'){
+        const key = apiKeyEl.value.trim();
+        if(!key) { appendMessage('assistant', 'Error: API key not provided for direct mode.'); return; }
+        appendMessage('assistant', 'Thinking...');
+        await fetchDirectOpenAI(key, payload);
+      }
+    } catch (err) {
+      appendMessage('assistant', 'Error: ' + String(err));
+    }
+  }
+
+  // Local simple rule-based assistant (fallback)
+  function localAssistantReply(text, systemPrompt=''){
+    const t = text.toLowerCase();
+    if(/hello|hi|hey|namaste/.test(t)) return "Hi! I'm your local assistant. Ask me to summarize text, draft emails, or explain physiotherapy concepts. For full AI replies, switch to Server proxy mode.";
+    if(/summar/i && t.length<20) return "Paste the text to summarize in the input and start the message with 'Summarize:'";
+    if(/summarize:/.test(t)) {
+      const body = text.split(/summarize:/i)[1] || '';
+      return body.trim() ? summarizeText(body.trim()) : "No text provided to summarize.";
+    }
+    if(/export/i) return "To export the chat, click Export. The file will download locally.";
+    if(/who are you/i) return "I'm a one-page assistant (offline demo). Use the system prompt to change my persona, or run a server proxy for real AI.";
+    // catch-all: echo with helpful hint
+    return "Local echo: " + text + "\n\n(For richer responses, run the page in 'Server proxy' mode connected to an OpenAI-backed server.)";
+  }
+
+  function summarizeText(s){
+    // extremely simple summarizer: pick first 2 sentences
+    const sentences = s.match(/[^.!?]+[.!?]*/g) || [s];
+    return sentences.slice(0,2).join(' ').trim() || s.slice(0,200) + '...';
+  }
+
+  async function fetchProxy(proxyUrl, payload){
+    // POST to user-provided proxy; expects full OpenAI response JSON
+    const idx = convo.length;
+    // Replace the last assistant 'Thinking...' message content after fetch
+    try {
+      const resp = await fetch(proxyUrl, {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if(!resp.ok){
+        const text = await resp.text();
+        // remove temporary thinking message
+        removeLastThinking();
+        appendMessage('assistant', `Proxy error: ${resp.status} ${resp.statusText}\n${text}`);
+        return;
+      }
+      const data = await resp.json();
+      // try to extract assistant text from OpenAI-style response
+      const message = data?.choices?.[0]?.message?.content ?? (data?.choices?.[0]?.text) ?? JSON.stringify(data);
+      removeLastThinking();
+      appendMessage('assistant', message);
+    } catch(e){
+      removeLastThinking();
+      appendMessage('assistant', 'Network/proxy error: ' + e.message);
+    }
+  }
+
+  async function fetchDirectOpenAI(apiKey, payload){
+    try {
+      const r = await fetch('https://api.openai.com/v1/chat/completions', {
+        method:'POST',
+        headers: {
+          'Content-Type':'application/json',
+          'Authorization': 'Bearer ' + apiKey
+        },
+        body: JSON.stringify(payload)
+      });
